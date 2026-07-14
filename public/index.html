@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>SSO FRVM - Test</title>
+  <link rel="icon" type="image/png" href="/favicon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #0c1220;
+      --bg-accent: #152238;
+      --ink: #e8eef8;
+      --muted: #8fa3bf;
+      --line: rgba(232, 238, 248, 0.12);
+      --brand: #f5a705;
+      --ok: #3ecf8e;
+      --err: #ff6b6b;
+      --card: rgba(255, 255, 255, 0.04);
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: "IBM Plex Sans", sans-serif;
+      color: var(--ink);
+      background:
+        radial-gradient(ellipse 80% 50% at 10% -10%, rgba(245, 167, 5, 0.18), transparent 55%),
+        radial-gradient(ellipse 60% 40% at 90% 10%, rgba(62, 120, 220, 0.2), transparent 50%),
+        linear-gradient(165deg, var(--bg) 0%, var(--bg-accent) 100%);
+    }
+
+    main {
+      max-width: 720px;
+      margin: 0 auto;
+      padding: 3.5rem 1.5rem 4rem;
+    }
+
+    .brand {
+      font-size: 0.75rem;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--brand);
+      font-weight: 600;
+      margin: 0 0 0.75rem;
+    }
+
+    h1 {
+      font-size: clamp(1.75rem, 4vw, 2.35rem);
+      font-weight: 600;
+      margin: 0 0 0.6rem;
+      letter-spacing: -0.02em;
+    }
+
+    .lead {
+      color: var(--muted);
+      margin: 0 0 2rem;
+      line-height: 1.5;
+      max-width: 36rem;
+    }
+
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      margin-bottom: 2rem;
+    }
+
+    button {
+      font: inherit;
+      font-weight: 500;
+      border: none;
+      cursor: pointer;
+      border-radius: 8px;
+      padding: 0.7rem 1.25rem;
+      transition: transform 0.15s ease, opacity 0.15s ease;
+    }
+
+    button:hover { transform: translateY(-1px); }
+    button:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+
+    .btn-primary {
+      background: var(--brand);
+      color: #1a1200;
+    }
+
+    .btn-ghost {
+      background: transparent;
+      color: var(--ink);
+      border: 1px solid var(--line);
+    }
+
+    .panel {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 1.25rem 1.35rem;
+      margin-bottom: 1rem;
+    }
+
+    .panel h2 {
+      margin: 0 0 0.75rem;
+      font-size: 0.85rem;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    .status {
+      font-size: 0.95rem;
+      line-height: 1.45;
+    }
+
+    .status.ok { color: var(--ok); }
+    .status.err { color: var(--err); }
+    .status.idle { color: var(--muted); }
+
+    pre {
+      margin: 0;
+      overflow: auto;
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 0.8rem;
+      line-height: 1.55;
+      white-space: pre-wrap;
+      word-break: break-word;
+      color: var(--ink);
+    }
+
+    .meta {
+      display: grid;
+      gap: 0.35rem;
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 0.75rem;
+      color: var(--muted);
+    }
+
+    .meta span { color: var(--ink); }
+  </style>
+</head>
+<body>
+  <main>
+    <p class="brand">SSO FRVM · App de prueba</p>
+    <h1>Login con Autogestión</h1>
+    <p class="lead">
+      Implementación del flujo documentado: popup → <code>postMessage</code> con code →
+      backend canjea tokens → <code>/me</code>.
+    </p>
+
+    <div class="actions">
+      <button type="button" class="btn-primary" id="loginBtn">Iniciar sesión con SSO</button>
+      <button type="button" class="btn-ghost" id="refreshBtn" disabled>Renovar access token</button>
+      <button type="button" class="btn-ghost" id="logoutBtn" disabled>Cerrar sesión</button>
+    </div>
+
+    <section class="panel">
+      <h2>Estado</h2>
+      <p class="status idle" id="status">Esperando login…</p>
+    </section>
+
+    <section class="panel">
+      <h2>Usuario (/me)</h2>
+      <pre id="userBox">—</pre>
+    </section>
+
+    <section class="panel">
+      <h2>Tokens</h2>
+      <pre id="tokensBox">—</pre>
+    </section>
+
+    <section class="panel">
+      <h2>Config</h2>
+      <div class="meta" id="configBox">Cargando…</div>
+    </section>
+  </main>
+
+  <script>
+    const statusEl = document.getElementById('status');
+    const userBox = document.getElementById('userBox');
+    const tokensBox = document.getElementById('tokensBox');
+    const configBox = document.getElementById('configBox');
+    const loginBtn = document.getElementById('loginBtn');
+    const refreshBtn = document.getElementById('refreshBtn');
+    const logoutBtn = document.getElementById('logoutBtn');
+
+    let config = null;
+    let tokens = null;
+
+    function setStatus(text, kind = 'idle') {
+      statusEl.textContent = text;
+      statusEl.className = `status ${kind}`;
+    }
+
+    function renderTokens(t) {
+      tokens = t;
+      tokensBox.textContent = t
+        ? JSON.stringify(
+            {
+              access_token: t.access_token?.slice(0, 24) + '…',
+              refresh_token: t.refresh_token?.slice(0, 24) + '…',
+              token_type: t.token_type,
+              expires_in: t.expires_in,
+            },
+            null,
+            2,
+          )
+        : '—';
+      refreshBtn.disabled = !t?.refresh_token;
+      logoutBtn.disabled = !t;
+    }
+
+    async function loadConfig() {
+      const res = await fetch('/config');
+      config = await res.json();
+      configBox.innerHTML = `
+        <div>SSO: <span>${config.ssoBaseUrl}/${config.authRoutePath}</span></div>
+        <div>client_id: <span>${config.clientId || '(vacío — configurá .env)'}</span></div>
+        <div>redirect_uri: <span>${config.redirectUri}</span></div>
+      `;
+      if (!config.clientId) {
+        setStatus('Falta CLIENT_ID en .env. Creá el cliente OAuth en el panel admin.', 'err');
+        loginBtn.disabled = true;
+      }
+    }
+
+    // Paso 1 — abrir popup de login
+    function startLogin() {
+      if (!config?.clientId) return;
+
+      const state = crypto.randomUUID();
+      sessionStorage.setItem('sso_state', state);
+
+      const url = new URL(`${config.ssoBaseUrl}/${config.authRoutePath}/login`);
+      url.searchParams.set('client_id', config.clientId);
+      url.searchParams.set('redirect_uri', config.redirectUri);
+      url.searchParams.set('state', state);
+
+      setStatus('Popup abierto. Completá el login…', 'idle');
+      window.open(url.toString(), 'sso-login', 'width=500,height=375');
+    }
+
+    // Paso 2 — escuchar postMessage
+    window.addEventListener('message', async (event) => {
+      if (!config) return;
+      if (event.origin !== config.ssoBaseUrl) return;
+
+      const { code, state, status } = event.data || {};
+      if (status && status !== 'success') return;
+      if (!code) return;
+
+      if (state !== sessionStorage.getItem('sso_state')) {
+        setStatus('State inválido (posible CSRF). Abortado.', 'err');
+        return;
+      }
+
+      sessionStorage.removeItem('sso_state');
+      setStatus('Code recibido. Canjeando tokens…', 'idle');
+
+      try {
+        const res = await fetch('/auth/callback', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ code }),
+        });
+        const data = await res.json();
+
+        if (!res.ok) {
+          setStatus(data.error || 'Error en callback', 'err');
+          userBox.textContent = JSON.stringify(data, null, 2);
+          return;
+        }
+
+        userBox.textContent = JSON.stringify(data.user, null, 2);
+        renderTokens(data.tokens);
+        setStatus(
+          `Login OK — ${data.user.nombre} ${data.user.apellido} (legajo ${data.user.legajo})`,
+          'ok',
+        );
+      } catch (err) {
+        setStatus(err.message || 'Error de red', 'err');
+      }
+    });
+
+    refreshBtn.addEventListener('click', async () => {
+      if (!tokens?.refresh_token) return;
+      setStatus('Renovando access token…', 'idle');
+      try {
+        const res = await fetch('/auth/refresh', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ refresh_token: tokens.refresh_token }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          setStatus(data.error || 'Error al renovar', 'err');
+          return;
+        }
+        renderTokens({ ...tokens, ...data });
+        setStatus('Access token renovado.', 'ok');
+      } catch (err) {
+        setStatus(err.message || 'Error de red', 'err');
+      }
+    });
+
+    logoutBtn.addEventListener('click', () => {
+      userBox.textContent = '—';
+      renderTokens(null);
+      setStatus('Sesión limpiada (solo local).', 'idle');
+    });
+
+    loginBtn.addEventListener('click', startLogin);
+    loadConfig();
+  </script>
+</body>
+</html>
